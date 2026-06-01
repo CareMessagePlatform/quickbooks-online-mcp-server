@@ -1,0 +1,58 @@
+# CodeQL — static analysis / code scanning (https://codeql.github.com/)
+#
+# FORK-ONLY: This workflow is specific to the CareMessagePlatform fork and is
+# intentionally NOT contributed upstream to intuit/quickbooks-online-mcp-server.
+# Do not include it in any upstream PR.
+#
+# Report-only: CodeQL alerts surface in Security > Code Scanning and in the
+# run's job summary. CodeQL does not fail CI on alerts by default, so no
+# `continue-on-error` is used here — that way a genuine analysis failure
+# (config/build error) still shows as a failed run. Expect most findings to
+# originate from upstream code this fork mirrors rather than from local changes.
+name: CodeQL
+
+on:
+  # "When the fork is updated" — commits landing on the default branch.
+  push:
+    branches: ["main"]
+  # "By demand" — run manually from the Actions tab.
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      # Required to upload analysis results to Security > Code Scanning.
+      security-events: write
+      # Required to fetch CodeQL query packs.
+      packages: read
+      # Read workflow run metadata (used on private repos; harmless here).
+      actions: read
+      # Read repository contents for checkout/analysis.
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # TS/JS project — analyzed together; no compilation needed.
+          - language: javascript-typescript
+            build-mode: none
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          # Default suite is used to keep noise down on a mostly-upstream fork.
+          # To broaden coverage (more findings, more noise), uncomment:
+          # queries: security-extended
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
