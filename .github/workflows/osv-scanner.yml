@@ -1,0 +1,75 @@
+# OSV-Scanner — dependency vulnerability scanning (https://google.github.io/osv-scanner/)
+#
+# FORK-ONLY: This workflow is specific to the CareMessagePlatform fork and is
+# intentionally NOT contributed upstream to intuit/quickbooks-online-mcp-server.
+# Do not include it in any upstream PR.
+#
+# Report-only: findings are rendered to the run's "Summary" page (job summary)
+# and uploaded to Security > Code Scanning. The scan never fails CI, so the fork
+# doesn't go red on transitive vulnerabilities inherited from upstream.
+name: OSV-Scanner
+
+on:
+  # "When the fork is updated" — commits landing on the default branch
+  # (e.g. after syncing/merging upstream).
+  push:
+    branches: ["main"]
+  # "By demand" — run manually from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  # Required by github/codeql-action/upload-sarif to read workflow run metadata.
+  actions: read
+  # Required to upload the SARIF file to Security > Code Scanning.
+  security-events: write
+  # Read repository contents for checkout/scan.
+  contents: read
+
+jobs:
+  osv-scan:
+    name: Scan dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # --- Human-readable report on the Actions run "Summary" page ---
+      - name: Run OSV-Scanner (markdown report)
+        continue-on-error: true # report-only: a vulnerability finding must not fail the run
+        uses: google/osv-scanner-action/osv-scanner-action@v2.3.8
+        with:
+          scan-args: |-
+            --format=markdown
+            --output=osv-report.md
+            --recursive
+            ./
+
+      - name: Publish report to job summary
+        if: always()
+        run: |
+          {
+            echo "## OSV-Scanner results"
+            echo ""
+            if [ -s osv-report.md ]; then
+              cat osv-report.md
+            else
+              echo "✅ No known vulnerabilities found."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # --- Machine-readable SARIF for Security > Code Scanning ---
+      - name: Run OSV-Scanner (SARIF)
+        continue-on-error: true # report-only
+        uses: google/osv-scanner-action/osv-scanner-action@v2.3.8
+        with:
+          scan-args: |-
+            --format=sarif
+            --output=results.sarif
+            --recursive
+            ./
+
+      - name: Upload SARIF to code scanning
+        if: always() && hashFiles('results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: results.sarif
